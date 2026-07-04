@@ -11,6 +11,7 @@ struct ContentView: View {
     @State private var renamingSample: Sample?
     @State private var renameText = ""
     @State private var renameError: String?
+    @State private var showProcessing = false
 
     private var selectedSample: Sample? {
         library.samples.first { $0.id == selectedID }
@@ -41,6 +42,15 @@ struct ContentView: View {
                         .font(.headline)
                         .foregroundStyle(.secondary)
                 }
+            }
+            ToolbarItem {
+                Button {
+                    showProcessing = true
+                } label: {
+                    Label("Process All", systemImage: "wand.and.stars")
+                }
+                .disabled(library.samples.isEmpty)
+                .help("Batch-convert every listed sample to RMX-safe WAV")
             }
         }
         .onChange(of: selectedID) { _ in
@@ -144,6 +154,11 @@ struct ContentView: View {
             if let id = ids.first, let sample = library.samples.first(where: { $0.id == id }) {
                 player.toggle(sample.url)
             }
+        }
+        // Attached here (not to the outer VStack) so it can coexist with the rename sheet.
+        .sheet(isPresented: $showProcessing) {
+            ProcessingSheet()
+                .environmentObject(library)
         }
     }
 
