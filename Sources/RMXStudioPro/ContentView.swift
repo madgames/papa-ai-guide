@@ -106,6 +106,13 @@ struct ContentView: View {
                     .fontWeight(player.isPlaying(sample.url) ? .semibold : .regular)
             }
 
+            TableColumn("Folder") { sample in
+                Text(sample.subfolder.isEmpty ? "—" : sample.subfolder)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.head)
+            }
+
             TableColumn("Format") { sample in
                 Text(sample.fileExtension.uppercased())
                     .font(.caption.monospaced())

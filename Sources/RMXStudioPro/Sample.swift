@@ -6,14 +6,16 @@ struct Sample: Identifiable, Equatable {
     var name: String     // filename without extension
     var fileExtension: String
     var fileSizeBytes: Int64
+    var subfolder: String         // path relative to the opened folder, "" if at top level
     var duration: TimeInterval?   // filled in asynchronously
 
-    init(url: URL, fileSizeBytes: Int64) {
+    init(url: URL, fileSizeBytes: Int64, subfolder: String = "") {
         self.id = url
         self.url = url
         self.name = url.deletingPathExtension().lastPathComponent
         self.fileExtension = url.pathExtension.lowercased()
         self.fileSizeBytes = fileSizeBytes
+        self.subfolder = subfolder
         self.duration = nil
     }
 

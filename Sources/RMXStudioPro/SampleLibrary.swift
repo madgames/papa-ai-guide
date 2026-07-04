@@ -35,32 +35,53 @@ final class SampleLibrary: ObservableObject {
         samples = []
 
         let fm = FileManager.default
-        do {
-            let contents = try fm.contentsOfDirectory(
-                at: url,
-                includingPropertiesForKeys: [.fileSizeKey, .isRegularFileKey],
-                options: [.skipsHiddenFiles]
-            )
-            var found: [Sample] = []
-            for fileURL in contents {
-                let ext = fileURL.pathExtension.lowercased()
-                guard Self.supportedExtensions.contains(ext) else { continue }
-                let values = try? fileURL.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey])
-                guard values?.isRegularFile == true else { continue }
-                let size = Int64(values?.fileSize ?? 0)
-                found.append(Sample(url: fileURL, fileSizeBytes: size))
-            }
-            found.sort { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
-            samples = found
+        let basePath = url.standardizedFileURL.path
+        guard let enumerator = fm.enumerator(
+            at: url,
+            includingPropertiesForKeys: [.fileSizeKey, .isRegularFileKey, .isDirectoryKey],
+            options: [.skipsHiddenFiles, .skipsPackageDescendants]
+        ) else {
             isLoading = false
-            if found.isEmpty {
-                errorMessage = "No audio files found in this folder. Supported: \(Self.supportedExtensions.sorted().joined(separator: ", "))"
-            }
-            loadDurations()
-        } catch {
-            isLoading = false
-            errorMessage = "Could not read folder: \(error.localizedDescription)"
+            errorMessage = "Could not read folder."
+            return
         }
+
+        var found: [Sample] = []
+        while let fileURL = enumerator.nextObject() as? URL {
+            let values = try? fileURL.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey, .isDirectoryKey])
+            if values?.isDirectory == true {
+                // Never rescan our own processed output.
+                if fileURL.lastPathComponent == "RMX Processed" {
+                    enumerator.skipDescendants()
+                }
+                continue
+            }
+            guard values?.isRegularFile == true else { continue }
+            let ext = fileURL.pathExtension.lowercased()
+            guard Self.supportedExtensions.contains(ext) else { continue }
+
+            let dirPath = fileURL.deletingLastPathComponent().standardizedFileURL.path
+            var subfolder = String(dirPath.dropFirst(basePath.count))
+            subfolder = subfolder.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+
+            let size = Int64(values?.fileSize ?? 0)
+            found.append(Sample(url: fileURL, fileSizeBytes: size, subfolder: subfolder))
+        }
+
+        found.sort(by: Self.sampleOrder)
+        samples = found
+        isLoading = false
+        if found.isEmpty {
+            errorMessage = "No audio files found in this folder or its subfolders. Supported: \(Self.supportedExtensions.sorted().joined(separator: ", "))"
+        }
+        loadDurations()
+    }
+
+    nonisolated static func sampleOrder(_ a: Sample, _ b: Sample) -> Bool {
+        if a.subfolder != b.subfolder {
+            return a.subfolder.localizedStandardCompare(b.subfolder) == .orderedAscending
+        }
+        return a.name.localizedStandardCompare(b.name) == .orderedAscending
     }
 
     private func loadDurations() {
@@ -129,10 +150,10 @@ final class SampleLibrary: ObservableObject {
         }
 
         if let index = samples.firstIndex(of: sample) {
-            var updated = Sample(url: destination, fileSizeBytes: sample.fileSizeBytes)
+            var updated = Sample(url: destination, fileSizeBytes: sample.fileSizeBytes, subfolder: sample.subfolder)
             updated.duration = sample.duration
             samples[index] = updated
-            samples.sort { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+            samples.sort(by: Self.sampleOrder)
         }
     }
 
